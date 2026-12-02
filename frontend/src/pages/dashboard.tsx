@@ -54,24 +54,54 @@ function Dashboard({ onViewBatch }: { onViewBatch: (id: string) => void }) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadDashboard = () => {
+    setLoading(true);
+    setError(null);
     Promise.all([
       axios.get('/api/reports/dashboard'),
       axios.get('/api/batches'),
     ])
       .then(([statsRes, batchesRes]) => {
         setStats(statsRes.data);
-        setBatches(batchesRes.data.slice(0, 5)); // show top 5 recent batches
+        setBatches(Array.isArray(batchesRes.data) ? batchesRes.data.slice(0, 5) : []);
       })
-      .catch((err) => console.error('Dashboard load error:', err))
+      .catch((err) => {
+        console.error('Dashboard load error:', err);
+        setError(err?.response?.data?.error || 'Failed to load dashboard data. Please try again.');
+      })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadDashboard();
   }, []);
 
-  if (loading || !stats) {
+  if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
+
+  if (error || !stats) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] text-center space-y-4">
+        <div className="p-3 bg-red-50 text-red-600 rounded-full">
+          <AlertTriangle className="h-8 w-8" />
+        </div>
+        <div>
+          <h3 className="text-base font-bold text-slate-900">Unable to load Dashboard</h3>
+          <p className="text-sm text-slate-500 mt-1">{error || 'No dashboard data returned.'}</p>
+        </div>
+        <button
+          onClick={loadDashboard}
+          className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors"
+        >
+          Retry
+        </button>
       </div>
     );
   }

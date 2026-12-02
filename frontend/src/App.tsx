@@ -30,6 +30,16 @@ import CustomerGroups from './pages/groups';
 import Register from './pages/register';
 import Login from './pages/login';
 
+// Ensure every Axios request always carries the latest token synchronously
+// (prevents child useEffect hooks from firing before parent useEffect sets defaults)
+axios.interceptors.request.use((config) => {
+  const storedToken = localStorage.getItem('token');
+  if (storedToken && !config.headers['Authorization']) {
+    config.headers['Authorization'] = `Bearer ${storedToken}`;
+  }
+  return config;
+});
+
 export interface User {
   id: string;
   email: string;
@@ -66,6 +76,7 @@ export default function App() {
   }, [token]);
 
   const handleLoginSuccess = (newToken: string, loggedInUser: any) => {
+    axios.defaults.headers.common['Authorization'] = `Bearer ${newToken}`;
     setToken(newToken);
     setUser(loggedInUser);
     setActiveView('dashboard');
@@ -73,6 +84,7 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem('token');
+    delete axios.defaults.headers.common['Authorization'];
     setToken(null);
     setUser(null);
     setActiveView('dashboard');
