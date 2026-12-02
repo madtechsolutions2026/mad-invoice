@@ -375,8 +375,10 @@ router.put('/:id', authMiddleware, async (req: Request, res: Response) => {
   }
 });
 
-// DELETE /api/customers/:id - Delete a customer
+// DELETE /api/customers/:id - Delete a customer (optionally with their entire invoice history)
 router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
+  const deleteInvoices = req.query.deleteInvoices === 'true' || req.body?.deleteInvoices === true;
+
   try {
     const customer = await prisma.customer.findFirst({
       where: {
@@ -397,10 +399,22 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
       },
     });
 
-    if (invoiceCount > 0) {
+    if (invoiceCount > 0 && !deleteInvoices) {
       return res.status(400).json({
-        error: `Cannot delete "${customer.legalName}" because ${invoiceCount} invoice(s) are associated with them. Please mark them as inactive instead to preserve accounting history.`,
+        error: `Cannot delete "${customer.legalName}" because ${invoiceCount} invoice(s) are associated with them. Enable "Delete entire invoice history" to remove both the client and all their invoices.`,
+        invoiceCount,
       });
+    }
+
+    let deletedInvoices = 0;
+    if (invoiceCount > 0 && deleteInvoices) {
+      const deletedInvRes = await prisma.invoice.deleteMany({
+        where: {
+          customerId: req.params.id,
+          tenantId: req.tenantId,
+        },
+      });
+      deletedInvoices = deletedInvRes.count;
     }
 
     // Remove from customer group members first if present
@@ -419,20 +433,66 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
       action: 'CUSTOMER_DELETED',
       entityName: 'Customer',
       entityId: customer.id,
-      metadata: { legalName: customer.legalName, customerCode: customer.customerCode },
+      metadata: { legalName: customer.legalName, customerCode: customer.customerCode, deletedInvoices },
       ipAddress: req.ip,
     });
 
-    return res.json({ success: true, message: `Customer "${customer.legalName}" was deleted successfully.` });
+    return res.json({
+      success: true,
+      deletedInvoices,
+      message: `Customer "${customer.legalName}"${deletedInvoices > 0 ? ` and ${deletedInvoices} invoice(s)` : ''} deleted successfully.`,
+    });
   } catch (error: any) {
     console.error('Delete customer error:', error);
     return res.status(500).json({ error: error.message || 'Failed to delete customer' });
   }
 });
 
-// POST /api/customers/bulk-delete - Delete multiple customers
+// DELETE /api/customers/:id/invoices - Delete a customer's entire invoice history
+router.delete('/:id/invoices', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const customer = await prisma.customer.findFirst({
+      where: {
+        id: req.params.id,
+        tenantId: req.tenantId,
+      },
+    });
+
+    if (!customer) {
+      return res.status(404).json({ error: 'Customer not found' });
+    }
+
+    const result = await prisma.invoice.deleteMany({
+      where: {
+        customerId: customer.id,
+        tenantId: req.tenantId,
+      },
+    });
+
+    await logAuditAction({
+      tenantId: req.tenantId,
+      userId: req.userId,
+      action: 'CUSTOMER_INVOICES_DELETED',
+      entityName: 'Customer',
+      entityId: customer.id,
+      metadata: { legalName: customer.legalName, deletedInvoices: result.count },
+      ipAddress: req.ip,
+    });
+
+    return res.json({
+      success: true,
+      deletedCount: result.count,
+      message: `Deleted ${result.count} invoice(s) for "${customer.legalName}".`,
+    });
+  } catch (error: any) {
+    console.error('Delete customer invoices error:', error);
+    return res.status(500).json({ error: error.message || 'Failed to delete customer invoice history' });
+  }
+});
+
+// POST /api/customers/bulk-delete - Delete multiple customers (optionally with their invoice histories)
 router.post('/bulk-delete', authMiddleware, async (req: Request, res: Response) => {
-  const { ids } = req.body;
+  const { ids, deleteInvoices } = req.body;
 
   if (!Array.isArray(ids) || ids.length === 0) {
     return res.status(400).json({ error: 'No customer IDs provided for deletion' });
@@ -447,6 +507,7 @@ router.post('/bulk-delete', authMiddleware, async (req: Request, res: Response) 
     });
 
     let deleted = 0;
+    let totalDeletedInvoices = 0;
     const skipped: string[] = [];
 
     for (const cust of customers) {
@@ -454,9 +515,16 @@ router.post('/bulk-delete', authMiddleware, async (req: Request, res: Response) 
         where: { customerId: cust.id, tenantId: req.tenantId },
       });
 
-      if (invoiceCount > 0) {
+      if (invoiceCount > 0 && !deleteInvoices) {
         skipped.push(`${cust.legalName} (${invoiceCount} invoice(s) linked)`);
         continue;
+      }
+
+      if (invoiceCount > 0 && deleteInvoices) {
+        const delInv = await prisma.invoice.deleteMany({
+          where: { customerId: cust.id, tenantId: req.tenantId },
+        });
+        totalDeletedInvoices += delInv.count;
       }
 
       await prisma.customerGroupMember.deleteMany({
@@ -475,15 +543,22 @@ router.post('/bulk-delete', authMiddleware, async (req: Request, res: Response) 
       userId: req.userId,
       action: 'CUSTOMERS_BULK_DELETED',
       entityName: 'Customer',
-      metadata: { requestedCount: ids.length, deleted, skippedCount: skipped.length, skipped },
+      metadata: {
+        requestedCount: ids.length,
+        deleted,
+        totalDeletedInvoices,
+        skippedCount: skipped.length,
+        skipped,
+      },
       ipAddress: req.ip,
     });
 
     return res.json({
       success: true,
       deleted,
+      deletedInvoices: totalDeletedInvoices,
       skipped,
-      message: `Successfully deleted ${deleted} customer(s).${skipped.length > 0 ? ` Skipped ${skipped.length} with existing invoices.` : ''}`,
+      message: `Successfully deleted ${deleted} customer(s)${totalDeletedInvoices > 0 ? ` and ${totalDeletedInvoices} invoice(s)` : ''}.${skipped.length > 0 ? ` Skipped ${skipped.length} with existing invoices.` : ''}`,
     });
   } catch (error: any) {
     console.error('Bulk delete customer error:', error);

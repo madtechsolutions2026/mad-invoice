@@ -11,7 +11,9 @@ import {
   CheckCircle2,
   AlertCircle,
   CreditCard,
-  X
+  X,
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 
 interface Invoice {
@@ -19,7 +21,7 @@ interface Invoice {
   invoiceNumber: string;
   invoiceDate: string;
   company: { legalName: string };
-  customer: { legalName: string };
+  customer: { id: string; legalName: string; customerCode?: string };
   taxableAmount: number;
   totalTax: number;
   totalAmount: number;
@@ -197,6 +199,33 @@ function Invoices() {
 
   // Payment modal state
   const [paymentModalInvoice, setPaymentModalInvoice] = useState<Invoice | null>(null);
+
+  // Delete modal state
+  const [deleteTargetInvoice, setDeleteTargetInvoice] = useState<Invoice | null>(null);
+  const [deleteMode, setDeleteMode] = useState<'single_invoice' | 'client_history' | 'client_and_history'>('single_invoice');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTargetInvoice) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      if (deleteMode === 'single_invoice') {
+        await axios.delete(`/api/invoices/${deleteTargetInvoice.id}`);
+      } else if (deleteMode === 'client_history') {
+        await axios.delete(`/api/customers/${deleteTargetInvoice.customer.id}/invoices`);
+      } else {
+        await axios.delete(`/api/customers/${deleteTargetInvoice.customer.id}?deleteInvoices=true`);
+      }
+      setDeleteTargetInvoice(null);
+      fetchInvoices();
+    } catch (err: any) {
+      setDeleteError(err.response?.data?.error || 'Failed to delete');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     // Load company profiles for dropdown
@@ -393,6 +422,18 @@ function Invoices() {
                         ) : (
                           <span className="text-xs text-slate-400 font-medium">Processing...</span>
                         )}
+                        <button
+                          onClick={() => {
+                            setDeleteTargetInvoice(inv);
+                            setDeleteMode('single_invoice');
+                            setDeleteError(null);
+                          }}
+                          title="Delete invoice or client history"
+                          className="px-2.5 py-1.5 border border-red-200 hover:bg-red-50 text-red-600 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                          Delete
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -430,6 +471,102 @@ function Invoices() {
         )}
 
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTargetInvoice && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-3 bg-red-100 text-red-600 rounded-xl">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Confirm Deletion</h3>
+                <p className="text-xs text-slate-500">
+                  Client: <span className="font-semibold text-slate-700">{deleteTargetInvoice.customer.legalName}</span>
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 leading-relaxed">
+                {deleteError}
+              </div>
+            )}
+
+            <div className="space-y-2.5 mb-6">
+              <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                deleteMode === 'single_invoice' ? 'border-red-300 bg-red-50/50' : 'border-slate-200 hover:bg-slate-50'
+              }`}>
+                <input
+                  type="radio"
+                  name="deleteMode"
+                  checked={deleteMode === 'single_invoice'}
+                  onChange={() => setDeleteMode('single_invoice')}
+                  className="mt-0.5 text-red-600 focus:ring-red-500"
+                />
+                <div className="text-xs">
+                  <span className="font-semibold text-slate-900 block">Delete only this invoice ({deleteTargetInvoice.invoiceNumber})</span>
+                  <span className="text-slate-500">Removes this single invoice record.</span>
+                </div>
+              </label>
+
+              <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                deleteMode === 'client_history' ? 'border-red-300 bg-red-50/50' : 'border-slate-200 hover:bg-slate-50'
+              }`}>
+                <input
+                  type="radio"
+                  name="deleteMode"
+                  checked={deleteMode === 'client_history'}
+                  onChange={() => setDeleteMode('client_history')}
+                  className="mt-0.5 text-red-600 focus:ring-red-500"
+                />
+                <div className="text-xs">
+                  <span className="font-semibold text-slate-900 block">Delete entire invoice history for this client</span>
+                  <span className="text-slate-500">Deletes all invoices for {deleteTargetInvoice.customer.legalName}, keeping their client profile.</span>
+                </div>
+              </label>
+
+              <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                deleteMode === 'client_and_history' ? 'border-red-300 bg-red-50/50' : 'border-slate-200 hover:bg-slate-50'
+              }`}>
+                <input
+                  type="radio"
+                  name="deleteMode"
+                  checked={deleteMode === 'client_and_history'}
+                  onChange={() => setDeleteMode('client_and_history')}
+                  className="mt-0.5 text-red-600 focus:ring-red-500"
+                />
+                <div className="text-xs">
+                  <span className="font-semibold text-red-700 block">Delete client &amp; entire invoice history</span>
+                  <span className="text-slate-500">Permanently deletes {deleteTargetInvoice.customer.legalName} and all of their invoices.</span>
+                </div>
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => { setDeleteTargetInvoice(null); setDeleteError(null); }}
+                className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50 shadow-sm shadow-red-200"
+              >
+                <Trash2 className="h-4 w-4" />
+                {deleting ? 'Deleting...' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

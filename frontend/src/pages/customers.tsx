@@ -57,6 +57,7 @@ function Customers() {
   const [isBulkDeleteModal, setIsBulkDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteWithInvoices, setDeleteWithInvoices] = useState(false);
 
   const fetchCustomers = () => {
     setLoading(true);
@@ -197,6 +198,7 @@ function Customers() {
     setCustomerToDelete(cust);
     setIsBulkDeleteModal(false);
     setDeleteError(null);
+    setDeleteWithInvoices(false);
   };
 
   const handleBulkDeleteClick = () => {
@@ -204,6 +206,7 @@ function Customers() {
     setIsBulkDeleteModal(true);
     setCustomerToDelete(null);
     setDeleteError(null);
+    setDeleteWithInvoices(false);
   };
 
   const handleConfirmDelete = async () => {
@@ -211,12 +214,13 @@ function Customers() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      await axios.delete(`/api/customers/${customerToDelete.id}`);
+      await axios.delete(`/api/customers/${customerToDelete.id}${deleteWithInvoices ? '?deleteInvoices=true' : ''}`);
       if (isEditing && formData.id === customerToDelete.id) {
         setIsEditing(false);
       }
       setSelectedCustomerIds(prev => prev.filter(id => id !== customerToDelete.id));
       setCustomerToDelete(null);
+      setDeleteWithInvoices(false);
       fetchCustomers();
     } catch (err: any) {
       setDeleteError(err.response?.data?.error || 'Failed to delete customer');
@@ -230,12 +234,16 @@ function Customers() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const res = await axios.post('/api/customers/bulk-delete', { ids: selectedCustomerIds });
+      const res = await axios.post('/api/customers/bulk-delete', {
+        ids: selectedCustomerIds,
+        deleteInvoices: deleteWithInvoices,
+      });
       if (res.data.skipped && res.data.skipped.length > 0) {
         alert(`Deleted ${res.data.deleted} customer(s).\n\nSkipped ${res.data.skipped.length} with existing invoices:\n- ${res.data.skipped.join('\n- ')}`);
       }
       setSelectedCustomerIds([]);
       setIsBulkDeleteModal(false);
+      setDeleteWithInvoices(false);
       fetchCustomers();
     } catch (err: any) {
       setDeleteError(err.response?.data?.error || 'Failed to bulk delete customers');
@@ -575,10 +583,10 @@ function Customers() {
               </div>
             )}
 
-            <p className="text-sm text-slate-600 mb-6 leading-relaxed">
+            <p className="text-sm text-slate-600 mb-4 leading-relaxed">
               {isBulkDeleteModal ? (
                 <>
-                  Are you sure you want to permanently delete the <span className="font-semibold text-slate-900">{selectedCustomerIds.length} selected customers</span>? Customers with existing invoices will be automatically protected and skipped.
+                  Are you sure you want to permanently delete the <span className="font-semibold text-slate-900">{selectedCustomerIds.length} selected customers</span>?{!deleteWithInvoices && ' Customers with existing invoices will be protected and skipped.'}
                 </>
               ) : (
                 <>
@@ -588,11 +596,24 @@ function Customers() {
               )}
             </p>
 
+            <label className="flex items-start gap-2.5 p-3 mb-6 rounded-xl border border-red-200 bg-red-50/50 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={deleteWithInvoices}
+                onChange={(e) => setDeleteWithInvoices(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-red-300 text-red-600 focus:ring-red-500"
+              />
+              <span className="text-xs text-red-900 leading-relaxed">
+                <strong className="block font-semibold">Also delete entire invoice history</strong>
+                Permanently delete all invoices associated with {isBulkDeleteModal ? 'these clients' : 'this client'} as well.
+              </span>
+            </label>
+
             <div className="flex justify-end gap-3">
               <button
                 type="button"
                 disabled={deleting}
-                onClick={() => { setCustomerToDelete(null); setIsBulkDeleteModal(false); setDeleteError(null); }}
+                onClick={() => { setCustomerToDelete(null); setIsBulkDeleteModal(false); setDeleteError(null); setDeleteWithInvoices(false); }}
                 className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancel

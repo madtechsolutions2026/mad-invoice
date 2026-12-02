@@ -43,7 +43,7 @@ router.get('/', authMiddleware, async (req: Request, res: Response) => {
         take: limit,
         include: {
           company: { select: { legalName: true } },
-          customer: { select: { legalName: true } },
+          customer: { select: { id: true, legalName: true, customerCode: true } },
         },
       }),
       prisma.invoice.count({ where: whereClause }),
@@ -315,6 +315,45 @@ router.patch('/:id/payment', authMiddleware, async (req: Request, res: Response)
   } catch (error) {
     console.error('Payment update error:', error);
     return res.status(500).json({ error: 'Failed to update payment status' });
+  }
+});
+
+// DELETE /api/invoices/:id - Delete a single invoice
+router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const invoice = await prisma.invoice.findFirst({
+      where: { id: req.params.id, tenantId: req.tenantId },
+      include: { customer: { select: { legalName: true } } },
+    });
+
+    if (!invoice) {
+      return res.status(404).json({ error: 'Invoice not found' });
+    }
+
+    await prisma.invoice.delete({
+      where: { id: invoice.id },
+    });
+
+    await logAuditAction({
+      tenantId: req.tenantId,
+      userId: req.userId,
+      action: 'INVOICE_DELETED',
+      entityName: 'Invoice',
+      entityId: invoice.id,
+      ipAddress: req.ip,
+      metadata: {
+        invoiceNumber: invoice.invoiceNumber,
+        customerName: invoice.customer?.legalName,
+      },
+    });
+
+    return res.json({
+      success: true,
+      message: `Invoice ${invoice.invoiceNumber} deleted successfully.`,
+    });
+  } catch (error: any) {
+    console.error('Delete invoice error:', error);
+    return res.status(500).json({ error: error.message || 'Failed to delete invoice' });
   }
 });
 
