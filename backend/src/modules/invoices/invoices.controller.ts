@@ -318,6 +318,33 @@ router.patch('/:id/payment', authMiddleware, async (req: Request, res: Response)
   }
 });
 
+// DELETE /api/invoices/all - Delete all invoices for the tenant
+router.delete('/all', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const result = await prisma.invoice.deleteMany({
+      where: { tenantId: req.tenantId },
+    });
+
+    await logAuditAction({
+      tenantId: req.tenantId,
+      userId: req.userId,
+      action: 'ALL_INVOICES_DELETED',
+      entityName: 'Invoice',
+      ipAddress: req.ip,
+      metadata: { deletedCount: result.count },
+    });
+
+    return res.json({
+      success: true,
+      deletedCount: result.count,
+      message: `Deleted all ${result.count} invoice(s) from history.`,
+    });
+  } catch (error: any) {
+    console.error('Delete all invoices error:', error);
+    return res.status(500).json({ error: error.message || 'Failed to delete all invoices' });
+  }
+});
+
 // DELETE /api/invoices/:id - Delete a single invoice
 router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
   try {

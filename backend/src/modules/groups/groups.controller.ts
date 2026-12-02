@@ -296,4 +296,41 @@ router.post('/:id/generate', authMiddleware, async (req: Request, res: Response)
   }
 });
 
+// DELETE /api/customer-groups/:id - Delete a billing group
+router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    const group = await prisma.customerGroup.findFirst({
+      where: { id: req.params.id, tenantId: req.tenantId },
+    });
+
+    if (!group) {
+      return res.status(404).json({ error: 'Billing group not found' });
+    }
+
+    await prisma.$transaction([
+      prisma.customerGroupMember.deleteMany({
+        where: { groupId: group.id },
+      }),
+      prisma.customerGroup.delete({
+        where: { id: group.id },
+      }),
+    ]);
+
+    await logAuditAction({
+      tenantId: req.tenantId,
+      userId: req.userId,
+      action: 'CUSTOMER_GROUP_DELETED',
+      entityName: 'CustomerGroup',
+      entityId: group.id,
+      ipAddress: req.ip,
+      metadata: { name: group.name },
+    });
+
+    return res.json({ success: true, message: `Group "${group.name}" deleted successfully.` });
+  } catch (error: any) {
+    console.error('Delete group error:', error);
+    return res.status(500).json({ error: error.message || 'Failed to delete billing group' });
+  }
+});
+
 export default router;

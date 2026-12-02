@@ -206,6 +206,26 @@ function Invoices() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  // Delete all invoices modal state
+  const [isDeleteAllModal, setIsDeleteAllModal] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [deleteAllError, setDeleteAllError] = useState<string | null>(null);
+
+  const handleConfirmDeleteAll = async () => {
+    setDeletingAll(true);
+    setDeleteAllError(null);
+    try {
+      await axios.delete('/api/invoices/all');
+      setIsDeleteAllModal(false);
+      setPage(1);
+      fetchInvoices();
+    } catch (err: any) {
+      setDeleteAllError(err.response?.data?.error || 'Failed to delete all invoices');
+    } finally {
+      setDeletingAll(false);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!deleteTargetInvoice) return;
     setDeleting(true);
@@ -292,6 +312,16 @@ function Invoices() {
           <h2 className="text-xl font-bold text-slate-900">Invoices Directory</h2>
           <p className="text-xs text-slate-500 font-medium font-sans">Inspect generated tax records and download archives</p>
         </div>
+        {invoices.length > 0 && (
+          <button
+            type="button"
+            onClick={() => { setIsDeleteAllModal(true); setDeleteAllError(null); }}
+            className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors self-start md:self-auto"
+          >
+            <Trash2 className="h-3.5 w-3.5 text-red-600" />
+            Delete All Invoices
+          </button>
+        )}
       </div>
 
       {/* Filter and search parameters bar */}
@@ -471,6 +501,53 @@ function Invoices() {
         )}
 
       </div>
+
+      {/* Delete All Invoices Confirmation Modal */}
+      {isDeleteAllModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-3 bg-red-100 text-red-600 rounded-xl">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Delete All Invoices</h3>
+                <p className="text-xs text-slate-500">Permanent action across entire invoice history</p>
+              </div>
+            </div>
+
+            {deleteAllError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 leading-relaxed">
+                {deleteAllError}
+              </div>
+            )}
+
+            <p className="text-sm text-slate-600 mb-6 leading-relaxed">
+              Are you sure you want to permanently delete <span className="font-semibold text-red-700">all invoices</span> in your invoice history? Client profiles and company settings will be kept, but all invoice records will be erased and cannot be undone.
+            </p>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={() => { setIsDeleteAllModal(false); setDeleteAllError(null); }}
+                className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={handleConfirmDeleteAll}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50 shadow-sm shadow-red-200"
+              >
+                <Trash2 className="h-4 w-4" />
+                {deletingAll ? 'Deleting All...' : 'Delete All Invoices'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {deleteTargetInvoice && (

@@ -64,6 +64,26 @@ function CustomerGroups({ onViewBatch }: CustomerGroupsProps) {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteWithInvoices, setDeleteWithInvoices] = useState(false);
 
+  // Group delete confirmation state
+  const [groupToDelete, setGroupToDelete] = useState<Group | null>(null);
+  const [deletingGroup, setDeletingGroup] = useState(false);
+  const [groupDeleteError, setGroupDeleteError] = useState<string | null>(null);
+
+  const handleConfirmDeleteGroup = async () => {
+    if (!groupToDelete) return;
+    setDeletingGroup(true);
+    setGroupDeleteError(null);
+    try {
+      await axios.delete(`/api/customer-groups/${groupToDelete.id}`);
+      setGroupToDelete(null);
+      fetchData();
+    } catch (err: any) {
+      setGroupDeleteError(err.response?.data?.error || 'Failed to delete billing group');
+    } finally {
+      setDeletingGroup(false);
+    }
+  };
+
   const handleConfirmDeleteCustomer = async () => {
     if (!customerToDelete) return;
     setDeletingCustomer(true);
@@ -328,12 +348,22 @@ function CustomerGroups({ onViewBatch }: CustomerGroupsProps) {
                       <span className="text-xs text-slate-400 block mt-0.5">Recurring Amount: <strong>₹{group.defaultAmount.toLocaleString()}</strong></span>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleEditClick(group)}
-                    className="p-1.5 text-slate-400 hover:text-slate-600 border border-slate-100 hover:bg-slate-50 rounded"
-                  >
-                    <Edit className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleEditClick(group)}
+                      title="Edit group"
+                      className="p-1.5 text-slate-400 hover:text-slate-600 border border-slate-100 hover:bg-slate-50 rounded"
+                    >
+                      <Edit className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => { setGroupToDelete(group); setGroupDeleteError(null); }}
+                      title="Delete group"
+                      className="p-1.5 text-red-400 hover:text-red-600 border border-red-100 hover:bg-red-50 rounded"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-y-2 text-xs border-t border-slate-100 pt-4">
@@ -473,6 +503,54 @@ function CustomerGroups({ onViewBatch }: CustomerGroupsProps) {
                 className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-lg text-sm flex items-center gap-1.5 shadow-sm disabled:opacity-40"
               >
                 {generateLoading ? 'Generating...' : 'Confirm & Launch'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Group Delete Confirmation Modal */}
+      {groupToDelete && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-3 bg-red-100 text-red-600 rounded-xl">
+                <AlertTriangle className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Delete Billing Group</h3>
+                <p className="text-xs text-slate-500">Confirm permanent deletion</p>
+              </div>
+            </div>
+
+            {groupDeleteError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 leading-relaxed">
+                {groupDeleteError}
+              </div>
+            )}
+
+            <p className="text-sm text-slate-600 mb-6 leading-relaxed">
+              Are you sure you want to delete the billing group <span className="font-semibold text-slate-900">{groupToDelete.name}</span>?
+              {groupToDelete.memberCount > 0 && ` (${groupToDelete.memberCount} client links will be unlinked; client profiles and existing invoices are preserved.)`}
+            </p>
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={deletingGroup}
+                onClick={() => { setGroupToDelete(null); setGroupDeleteError(null); }}
+                className="px-4 py-2 border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingGroup}
+                onClick={handleConfirmDeleteGroup}
+                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5 disabled:opacity-50 shadow-sm shadow-red-200"
+              >
+                <Trash2 className="h-4 w-4" />
+                {deletingGroup ? 'Deleting...' : 'Delete Group'}
               </button>
             </div>
           </div>
