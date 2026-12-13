@@ -6,7 +6,23 @@ import prisma from "../../config/db";
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'madtech_secret_super_secure_key_12345';
 
+// Public sign-up is closed: new client workspaces are created by MadTech only.
+// Allowed when ALLOW_PUBLIC_SIGNUP=true, or when the request carries the
+// x-signup-key header matching SIGNUP_ADMIN_KEY (for onboarding paid clients).
+function isSignupAllowed(req: Request): boolean {
+  if (process.env.ALLOW_PUBLIC_SIGNUP === 'true') return true;
+  const adminKey = process.env.SIGNUP_ADMIN_KEY;
+  const providedKey = req.header('x-signup-key');
+  return !!adminKey && adminKey.length >= 16 && providedKey === adminKey;
+}
+
 export async function registerUser(req: Request, res: Response) {
+  if (!isSignupAllowed(req)) {
+    return res.status(403).json({
+      error: 'Sign-up is by subscription only. Contact MadTech Solutions at madtechsolutions.in@gmail.com to get access.',
+    });
+  }
+
   const { companyName, email, firstName, lastName, password } = req.body;
 
   if (!companyName || !email || !password) {

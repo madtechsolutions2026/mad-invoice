@@ -8,7 +8,7 @@ interface LoginProps {
   onSwitchToRegister: () => void;
 }
 
-export default function Login({ onLoginSuccess, onSwitchToRegister }: LoginProps) {
+export default function Login({ onLoginSuccess }: LoginProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,7 +31,7 @@ export default function Login({ onLoginSuccess, onSwitchToRegister }: LoginProps
     }
   };
 
-  return <AuthLayout mode="login" footer={<>New to MAD Invoice? <button type="button" className="auth-link" onClick={onSwitchToRegister}>Create an account</button></>}>
+  return <AuthLayout mode="login" footer={<>Need access? <a className="auth-link" href="mailto:madtechsolutions.in@gmail.com?subject=MAD%20Invoice%20subscription">Contact MadTech</a></>}>
     <h1>SIGN IN</h1>
     <p className="auth-intro">Welcome back to MAD Invoice.<br/>Sign in to keep your business moving.</p>
     {errorMessage && <div className="auth-error" role="alert">{errorMessage}</div>}
